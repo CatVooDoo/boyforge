@@ -6,9 +6,10 @@ require_once __DIR__ . '/order_items.php';
 require_once __DIR__ . '/fivepost.php';
 require_once __DIR__ . '/order_logger.php';
 require_once __DIR__ . '/delivery_availability.php';
+require_once __DIR__ . '/promocodes.php';
 
 // Уникальный индекс orders.order_id разрешает гонку между параллельными заказами.
-function createUnpaidOrder(PDO $pdo, array $data): string {
+function insertWithShortOrderId(PDO $pdo, array $data): string {
     for ($attempt = 0; $attempt < 32; $attempt++) {
         $data['orderId'] = sprintf('BF-%05d', random_int(0, 99999));
         try {
@@ -19,6 +20,23 @@ function createUnpaidOrder(PDO $pdo, array $data): string {
         }
     }
     throw new RuntimeException('Не удалось выделить свободный номер заказа');
+}
+
+function createUnpaidOrder(PDO $pdo, array $data): string {
+    if (($data['promoCode'] ?? '') === '') return insertWithShortOrderId($pdo, $data);
+
+    // Сериализуем проверку последней активации и запись заказа до обращения к ЮKassa.
+    $pdo->beginTransaction();
+    try {
+        $promo = findActivePromo($pdo, $data['promoCode'], true);
+        $data['promoCode'] = $promo['code'];
+        $id = insertWithShortOrderId($pdo, $data);
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
 }
 
 function saveOrderToDb(PDO $pdo, array $data, string $paymentStatus, string $transactionId = ''): void {

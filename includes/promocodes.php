@@ -33,6 +33,9 @@ function ensurePromoSchema(PDO $pdo): void {
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_promocode_category (category_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!$pdo->query("SHOW COLUMNS FROM promocodes LIKE 'activation_limit'")->fetch()) {
+        $pdo->exec('ALTER TABLE promocodes ADD COLUMN activation_limit INT UNSIGNED NULL');
+    }
     $columns = array_column($pdo->query('SHOW COLUMNS FROM orders')->fetchAll(PDO::FETCH_ASSOC), 'Field');
     if (!in_array('promo_code', $columns, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN promo_code VARCHAR(32) NULL');
     if (!in_array('discount_amount', $columns, true)) $pdo->exec('ALTER TABLE orders ADD COLUMN discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0');
@@ -65,13 +68,32 @@ function applyPromoToItems(array $items, ?array $promo): array {
         'promo' => $promo === null ? null : ['code' => $promo['code'], 'percent' => (int)$promo['discount_percent'], 'category' => $promo['category_name']]];
 }
 
-function findActivePromo(PDO $pdo, string $code): array {
+function parseActivationLimit(string $value): ?int {
+    if (trim($value) === '') return null;
+    $limit = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]]);
+    if ($limit === false) throw new InvalidArgumentException('Укажите целое число активаций от 1 или оставьте поле пустым.');
+    return $limit;
+}
+
+// Оплаченный заказ расходует одну активацию даже после возврата.
+// Пока ЮKassa создаёт платёж, резерв без ID живёт не дольше 10 минут.
+const PROMO_USAGE_SQL = "payment_status IN ('paid', 'refunded') OR
+    (payment_status = 'unpaid' AND (COALESCE(payment_transaction_id, '') <> '' OR created_at >= NOW() - INTERVAL 10 MINUTE))";
+
+function findActivePromo(PDO $pdo, string $code, bool $lock = false): array {
     $code = validatePromoCode($code);
-    $stmt = $pdo->prepare('SELECT p.code, p.discount_percent, c.slug AS category_slug, c.name AS category_name
+    $stmt = $pdo->prepare('SELECT p.*, c.slug AS category_slug, c.name AS category_name
         FROM promocodes p JOIN categories c ON c.id = p.category_id
-        WHERE p.code = ? AND p.is_active = 1 AND c.is_active = 1 LIMIT 1');
+        WHERE p.code = ? AND p.is_active = 1 AND c.is_active = 1 LIMIT 1' . ($lock ? ' FOR UPDATE' : ''));
     $stmt->execute([$code]);
     $promo = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$promo) throw new InvalidArgumentException('Промокод не найден или отключён.');
+    if (isset($promo['activation_limit'])) {
+        $usage = $pdo->prepare('SELECT COUNT(*) FROM orders WHERE BINARY promo_code = ? AND (' . PROMO_USAGE_SQL . ')');
+        $usage->execute([$code]);
+        if ((int)$usage->fetchColumn() >= (int)$promo['activation_limit']) {
+            throw new InvalidArgumentException('Лимит активаций промокода исчерпан.');
+        }
+    }
     return $promo;
 }

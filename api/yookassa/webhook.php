@@ -38,10 +38,11 @@ global $pdo;
 
 switch ($event) {
     
+    case 'payment.canceled':
     case 'payment.succeeded':
         $status = $paymentObj['status'] ?? '';
         
-        if ($orderId && $status === 'succeeded' && $paymentId) {
+        if ($orderId && $event === ('payment.' . $status) && $paymentId) {
             $shopId = env_get('YOOKASSA_SHOP_ID');
             $secretKey = env_get('YOOKASSA_SECRET_KEY');
             
@@ -52,6 +53,7 @@ switch ($event) {
 
             $ch = curl_init("https://api.yookassa.ru/v3/payments/{$paymentId}");
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 10);
             curl_setopt($ch, CURLOPT_USERPWD, $shopId . ':' . $secretKey);
             $response = curl_exec($ch);
             $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -59,7 +61,12 @@ switch ($event) {
             
             if ($httpCode === 200 && $response) {
                 $apiPayment = json_decode($response, true);
-                if (isset($apiPayment['status']) && $apiPayment['status'] === 'succeeded') {
+                if (($apiPayment['metadata']['order_id'] ?? '') !== $orderId || ($apiPayment['id'] ?? '') !== $paymentId) break;
+                if ($status === 'canceled' && ($apiPayment['status'] ?? '') === 'canceled') {
+                    $pdo->prepare("UPDATE orders SET payment_status = 'canceled', updated_at = NOW()
+                        WHERE order_id = ? AND payment_transaction_id = ? AND payment_status = 'unpaid'")
+                        ->execute([$orderId, $paymentId]);
+                } elseif (($apiPayment['status'] ?? '') === 'succeeded') {
                     error_log("[Yookassa Webhook] Payment {$paymentId} successfully verified via API");
                     logOrderEvent($orderId, 'webhook_verified', ['status' => 'paid', 'api_response' => $apiPayment]);
                     processPaidOrder($pdo, $orderId, $paymentId);
@@ -70,18 +77,10 @@ switch ($event) {
             } else {
                 error_log("[Yookassa Webhook] Verification request failed for payment {$paymentId}. HTTP Code: {$httpCode}");
                 logOrderEvent($orderId, 'webhook_verification_error', ['http_code' => $httpCode, 'response' => $response]);
-            }
-        }
-        break;
-
-    case 'payment.canceled':
-        if ($orderId) {
-            try {
-                $stmt = $pdo->prepare("UPDATE orders SET payment_status = 'canceled', updated_at = NOW() WHERE order_id = :oid");
-                $stmt->execute([':oid' => $orderId]);
-                error_log("[Yookassa Webhook] Order {$orderId} marked as canceled");
-            } catch (PDOException $e) {
-                error_log("[Yookassa Webhook] Error updating order {$orderId}: " . $e->getMessage());
+                if ($httpCode === 0 || $httpCode === 429 || $httpCode >= 500) {
+                    http_response_code(503);
+                    exit;
+                }
             }
         }
         break;

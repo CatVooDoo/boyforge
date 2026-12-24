@@ -89,6 +89,10 @@ if (empty($shopId) || empty($secretKey)) {
 
 try {
     $orderId = createUnpaidOrder($pdo, $input);
+} catch (InvalidArgumentException $e) {
+    http_response_code(409);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+    exit;
 } catch (Throwable $e) {
     error_log('[Checkout] Order creation failed: ' . $e->getMessage());
     http_response_code(503);
@@ -153,6 +157,7 @@ $idempotenceKey = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
 
 $ch = curl_init('https://api.yookassa.ru/v3/payments');
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($ch, CURLOPT_TIMEOUT, 45);
 curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($paymentData));
 curl_setopt($ch, CURLOPT_HTTPHEADER, [
@@ -167,6 +172,7 @@ $error = curl_error($ch);
 curl_close($ch);
 
 if ($response === false) {
+    cancelUnissuedOrder($pdo, $orderId);
     echo json_encode(['success' => false, 'error' => 'cURL error: ' . $error]);
     exit;
 }
@@ -198,6 +204,7 @@ if ($httpCode >= 200 && $httpCode < 300 && isset($responseData['confirmation']['
         'payment_id'         => $responseData['id']
     ]);
 } else {
+    cancelUnissuedOrder($pdo, $orderId);
     $errorMsg = 'YooKassa API Error';
     if (is_array($responseData) && isset($responseData['code'])) {
         $errorMsg = "ЮKassa [" . $responseData['code'] . "]: " . ($responseData['description'] ?? '');
@@ -213,4 +220,10 @@ if ($httpCode >= 200 && $httpCode < 300 && isset($responseData['confirmation']['
         'error'   => $errorMsg,
         'details' => $responseData
     ], JSON_UNESCAPED_UNICODE);
+}
+
+function cancelUnissuedOrder(PDO $pdo, string $orderId): void {
+    $pdo->prepare("UPDATE orders SET payment_status = 'canceled'
+        WHERE order_id = ? AND payment_status = 'unpaid' AND COALESCE(payment_transaction_id, '') = ''")
+        ->execute([$orderId]);
 }

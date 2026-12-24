@@ -5,7 +5,8 @@ const { execFileSync } = require('node:child_process');
 
 // Uses only disposable databases inside the local Compose MariaDB service.
 const projectRoot = path.resolve(__dirname, '../../..');
-const migration = fs.readFileSync(path.join(__dirname, '../migrations/20261101_checkout.sql'), 'utf8');
+const migration = ['20261101_checkout.sql', '20261225_promo_limits.sql']
+  .map(file => fs.readFileSync(path.join(__dirname, '../migrations', file), 'utf8')).join('\n');
 const database = 'bf_checkout_test_' + process.pid + '_' + Date.now();
 const sql = input => execFileSync('docker', ['compose', 'exec', '-T', 'mariadb', 'sh', '-c',
   'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --skip-column-names'], {
@@ -41,6 +42,7 @@ try {
     if (scenario === 'basket already applied') assert.equal(sql(`USE \`${database}\`; SELECT items_json FROM orders;`).trim(),'[{"product_id":"1","qty":2}]');
     sql(`USE \`${database}\`; UPDATE orders SET mark_code=REPEAT('X',500), promo_code='TEST', discount_amount=320;
       INSERT INTO promocodes(code,category_id,discount_percent) VALUES('TEST',1,10);`);
+    assert.equal(sql(`USE \`${database}\`; SELECT activation_limit IS NULL FROM promocodes WHERE code='TEST';`).trim(), '1');
     const before = sql(`USE \`${database}\`; SHOW CREATE TABLE orders; SHOW CREATE TABLE promocodes;
       SELECT * FROM orders; SELECT * FROM promocodes;`);
     sql(`USE \`${database}\`; ${migration}`);
