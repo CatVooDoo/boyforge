@@ -7,7 +7,7 @@
    1. ТОКЕНЫ
    ============================================================ */
 :root{
-  --black:#000; --graphite:#141414;
+    --black:#000; --graphite:#141414;
   --gray-900:#2c2c2c; --gray-700:#555; --gray-600:#6d6d6d;
   --gray-500:#8a8a8a; --gray-300:#bbb; --gray-200:#e6e4e0; --gray-100:#ededed;
   --light:#f5f4f2; --white:#fff; --border:#e6e4e0;

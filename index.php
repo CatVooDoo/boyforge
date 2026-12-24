@@ -15,7 +15,7 @@ require_once __DIR__ . '/includes/ticker.php';
 $ticker = loadTicker($pdo);
 $sliderSlides = getSliderSlidesByDevice($pdo, true);
 
-$pageTitle = 'BOYFORGE — кузница стильной одежды';
+$pageTitle = 'BOYFORGE';
 $bodyClass = 'page-home';
 
 require __DIR__ . '/includes/components/header.php';
@@ -24,7 +24,7 @@ require __DIR__ . '/includes/components/header.php';
 <main>
 
     <!-- ===== 1. HERO — слайдер (Десктоп + Мобильная версия) ===== -->
-    <section class="hero-slider" aria-label="BOYFORGE — кузница стильной одежды">
+    <section class="hero-slider" aria-label="BOYFORGE">
       <div class="hero-track">
         <?php foreach ($sliderSlides as $device => $deviceSlides): ?>
           <?php foreach ($deviceSlides as $idx => $slide):
@@ -42,7 +42,7 @@ require __DIR__ . '/includes/components/header.php';
       </div>
 
       <div class="hero-slider-content container">
-        <div class="eyebrow">КУЗНИЦА ТВОЕГО СТИЛЯ</div>
+          <div class="eyebrow">КУЗНИЦА ТВОЕГО СТИЛЯ</div>
         <a href="/catalog" class="hero-btn">Перейти в каталог</a>
       </div>
 
