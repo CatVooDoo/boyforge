@@ -1083,15 +1083,10 @@
           return;
         }
 
-        const random = new Uint8Array(8);
-        window.crypto.getRandomValues(random);
-        const orderId = "BF-" + Array.from(random, n => n.toString(16).padStart(2, "0")).join("").toUpperCase();
-
         let orderPayload;
         if (isCartOrder) {
           const firstItem = cartCheckoutItems[0];
           orderPayload = {
-            orderId: orderId,
             items: cartCheckoutItems.map(function (it) {
               return {
                 productId: it.productId,
@@ -1124,7 +1119,6 @@
         } else {
           const state = totals.state;
           orderPayload = {
-            orderId: orderId,
             productId: state.id,
             productName: state.name,
             price: state.price,
@@ -1159,7 +1153,8 @@
         })
           .then(res => res.json())
           .then(data => {
-            if (data.success && data.confirmation_token) {
+            if (data.success && data.confirmation_token && /^BF-\d{5}$/.test(data.order_id)) {
+              const orderId = data.order_id;
               if (typeof window.YooMoneyCheckoutWidget === "undefined") {
                 showStatus("Не удалось загрузить форму оплаты. Возможно, она заблокирована расширением (AdBlock) или антивирусом. Пожалуйста, отключите блокировщик и обновите страницу.", "error");
                 if (submitBtn) {

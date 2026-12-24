@@ -62,20 +62,6 @@ $input['size'] = $summary['size'];
 $input['promoCode'] = $pricing['promo']['code'] ?? null;
 $input['discountAmount'] = $pricing['discount'];
 
-$newOrderId = (string)($input['orderId'] ?? '');
-if (!preg_match('/^BF-[A-Z0-9]{6,32}$/', $newOrderId)) {
-    http_response_code(400);
-    echo json_encode(['success' => false, 'error' => 'Некорректный номер заказа'], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-$existingOrder = $pdo->prepare('SELECT 1 FROM orders WHERE order_id = ?');
-$existingOrder->execute([$newOrderId]);
-if ($existingOrder->fetchColumn()) {
-    http_response_code(409);
-    echo json_encode(['success' => false, 'error' => 'Заказ уже существует. Повторите оформление.'], JSON_UNESCAPED_UNICODE);
-    exit;
-}
-
 // Resolve the office and tariff on the server; never trust browser prices or addresses.
 $input['deliveryProvider'] = $provider;
 $input['deliveryCost'] = 0;
@@ -83,31 +69,8 @@ $input['deliveryMode'] = 'production';
 $deliveryCost = 0.0;
 if ($provider === 'cdek') {
     try {
-        $cdek = new CdekClient();
-        if (count(preg_split('/\s+/u', trim((string)($input['fio'] ?? '')), -1, PREG_SPLIT_NO_EMPTY)) < 2
-            || !preg_match('/^\+7\d{10}$/', (string)($input['phone'] ?? ''))) {
-            throw new RuntimeException('Укажите имя, фамилию и полный номер телефона получателя');
-        }
-        $code = (string)($input['fivepostPointId'] ?? '');
-        if (!preg_match('/^[a-z0-9_-]{1,32}$/i', $code)) throw new RuntimeException('Выберите пункт СДЭК');
-        $points = $cdek->points(['code' => $code]);
-        $point = array_values(array_filter($points, static fn($p) => $p['id'] === $code))[0] ?? null;
-        if (!$point) throw new RuntimeException('Пункт СДЭК недоступен');
-        $quote = $cdek->quote($point, $pricing['subtotal'], $totalUnits);
-        $deliveryCost = round($quote['cost'], 2);
-        if (($input['deliveryQuoteMode'] ?? '') !== $cdek->mode()
-            || abs((float)($input['deliveryQuoteCost'] ?? -1) - $deliveryCost) > 0.009) {
-            throw new RuntimeException('Условия доставки изменились. Выберите пункт ещё раз.');
-        }
-        // Sandbox shipments must not be coupled to a real payment.
-        if ($cdek->mode() === 'sandbox' && !str_starts_with((string)env_get('YOOKASSA_SECRET_KEY'), 'test_')) {
-            throw new RuntimeException('Для тестового СДЭК включите тестовый магазин ЮKassa. Реальная оплата отключена.');
-        }
-        $input['deliveryMode'] = $cdek->mode();
-        $input['deliveryCost'] = $deliveryCost;
-        $input['fivepostPointName'] = $point['name'];
-        $input['fivepostPointAddress'] = $point['full_address'];
-        $input['fivepostPointType'] = $point['type'];
+        require_once __DIR__ . '/../../includes/cdek_orders.php';
+        $deliveryCost = applyCdekQuote($input, $pricing['subtotal'], $totalUnits);
     } catch (Throwable $e) {
         http_response_code(422);
         echo json_encode(['success' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
@@ -115,14 +78,6 @@ if ($provider === 'cdek') {
     }
 }
 $totalValue = round($priceValue + $deliveryCost, 2);
-
-$orderId = $newOrderId;
-if (count($verifiedItems) === 1 && (int)$verifiedItems[0]['qty'] === 1) {
-    $it0 = $verifiedItems[0];
-    $description = "Оплата заказа {$orderId}: " . formatOrderItemTitle($it0, false);
-} else {
-    $description = "Оплата заказа {$orderId} ({$totalUnits} шт.): {$summary['product_name']}";
-}
 
 $shopId = env_get('YOOKASSA_SHOP_ID');
 $secretKey = env_get('YOOKASSA_SECRET_KEY');
@@ -132,7 +87,20 @@ if (empty($shopId) || empty($secretKey)) {
     exit;
 }
 
-saveOrderToDb($pdo, $input, 'unpaid', '');
+try {
+    $orderId = createUnpaidOrder($pdo, $input);
+} catch (Throwable $e) {
+    error_log('[Checkout] Order creation failed: ' . $e->getMessage());
+    http_response_code(503);
+    echo json_encode(['success' => false, 'error' => 'Не удалось создать заказ. Повторите попытку.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if (count($verifiedItems) === 1 && (int)$verifiedItems[0]['qty'] === 1) {
+    $it0 = $verifiedItems[0];
+    $description = "Оплата заказа {$orderId}: " . formatOrderItemTitle($it0, false);
+} else {
+    $description = "Оплата заказа {$orderId} ({$totalUnits} шт.): {$summary['product_name']}";
+}
 
 logOrderEvent($orderId, 'order_created', [
     'fio'          => $input['fio'] ?? '',
@@ -217,8 +185,13 @@ if ($httpCode >= 200 && $httpCode < 300 && isset($responseData['confirmation']['
         ':oid' => $orderId
     ]);
 
+    setcookie('bf_payment_' . $orderId, $responseData['id'], [
+        'expires' => time() + 86400, 'path' => '/', 'httponly' => true,
+        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'samesite' => 'Lax'
+    ]);
     echo json_encode([
         'success'            => true,
+        'order_id'           => $orderId,
         'total_amount'       => number_format($totalValue, 2, '.', ''),
         'delivery_cost'      => number_format($deliveryCost, 2, '.', ''),
         'confirmation_token' => $responseData['confirmation']['confirmation_token'],

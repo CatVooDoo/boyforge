@@ -152,7 +152,7 @@ foreach ($orders as $o) {
         (string)($o['size'] ?? ''),
         (string)($o['gender'] ?? ''),
         $price,
-        (($o['delivery_provider'] ?? 'fivepost') === 'cdek' ? 'СДЭК' . (($o['delivery_mode'] ?? '') === 'sandbox' ? ' (ТЕСТ)' : '') . ': ' . ($o['cdek_number'] ?? '') : '5Post: ' . ($o['fivepost_barcode'] ?? '')),
+        (($o['delivery_provider'] ?? 'fivepost') === 'cdek' ? 'СДЭК' . (($o['delivery_mode'] ?? '') === 'sandbox' ? ' (ТЕСТ)' : '') . ': ' . ($o['cdek_number'] ?? '') : '5Post: ' . (($o['fivepost_status'] ?? '') === 'PENDING_REGISTRATION' ? 'Нет штрихкода' : ($o['fivepost_barcode'] ?? ''))),
         (string)(($o['delivery_provider'] ?? 'fivepost') === 'cdek' ? ($o['cdek_status'] ?? '') : ($o['fivepost_status'] ?? '')),
         (string)($o['fivepost_point_address'] ?? ''),
         (string)($o['fivepost_point_name'] ?? ''),

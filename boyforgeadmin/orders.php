@@ -6,6 +6,7 @@ require_once __DIR__ . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/order_items.php';
 
 requireAdminAuth();
+require_once dirname(__DIR__) . '/includes/delivery_availability.php';
 
 $pageTitle = 'Заказы (Закрывающие чеки)';
 $csrfToken = getCsrfToken();
@@ -377,14 +378,14 @@ tr.order-color-teal td:first-child {
                     <div style="font-size:12px;">Доставка: <?= number_format((float)($order['delivery_cost'] ?? 0), 2, '.', ' ') ?> ₽</div>
                     <div style="font-size:12px;"><?= htmlspecialchars((string)($order['cdek_status'] ?? 'PENDING')) ?></div>
                     <?php if (!empty($order['cdek_error'])): ?><div style="font-size:12px; color:#b91c1c;"><?= htmlspecialchars($order['cdek_error']) ?></div><?php endif; ?>
-                    <?php if (!empty($order['cdek_uuid'])): ?>
+                    <?php if (CDEK_CHECKOUT_ENABLED && !empty($order['cdek_uuid'])): ?>
                       <button type="button" class="btn btn-sm" data-cdek-refresh="<?= htmlspecialchars($order['order_id']) ?>">Обновить статус</button>
                     <?php endif; ?>
-                  <?php elseif (!empty($order['fivepost_barcode'])): ?>
+                  <?php elseif (($order['fivepost_status'] ?? '') !== 'PENDING_REGISTRATION' && !empty($order['fivepost_barcode'])): ?>
                     <div style="font-weight:600; color:#10b981;"><?= htmlspecialchars($order['fivepost_barcode']) ?></div>
                     <div style="font-size:12px; color:#6b7280;"><?= htmlspecialchars($order['fivepost_point_address']) ?></div>
                   <?php else: ?>
-                    <span style="color:#ef4444; font-size:13px;">Ошибка 5Post</span>
+                    <span style="color:#ef4444; font-size:13px;">Нет штрихкода 5Post · проверьте регистрацию</span>
                   <?php endif; ?>
                 </td>
                 <td style="min-width: 340px;">
@@ -548,6 +549,7 @@ tr.order-color-teal td:first-child {
 </div>
 
 <script>
+<?php if (CDEK_CHECKOUT_ENABLED): ?>
 document.querySelectorAll('[data-cdek-refresh]').forEach(button => {
     button.addEventListener('click', async () => {
         button.disabled = true;
@@ -565,6 +567,7 @@ document.querySelectorAll('[data-cdek-refresh]').forEach(button => {
         }
     });
 });
+<?php endif; ?>
 document.addEventListener('DOMContentLoaded', function() {
     const tgToggle = document.getElementById('tgNotificationToggle');
     if (tgToggle) {

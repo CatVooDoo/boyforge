@@ -32,7 +32,8 @@ $stmt = $pdo->prepare("SELECT payment_transaction_id, payment_status FROM orders
 $stmt->execute([':oid' => $orderId]);
 $order = $stmt->fetch(PDO::FETCH_ASSOC);
 
-if (!$order) {
+if (!$order || (preg_match('/^BF-[0-9]{5}$/iD', $orderId)
+    && (empty($order['payment_transaction_id']) || !hash_equals($order['payment_transaction_id'], $_COOKIE['bf_payment_' . $orderId] ?? '')))) {
     echo json_encode(['success' => false, 'error' => 'Order not found']);
     exit;
 }

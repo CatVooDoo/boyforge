@@ -19,8 +19,8 @@ $telegramLink = 'https://telegram.me/theboyforge';
 if ($orderId !== '') {
     global $pdo;
     if (isset($pdo)) {
-        $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = :oid LIMIT 1");
-        $stmt->execute([':oid' => $orderId]);
+        $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id = :oid AND payment_transaction_id = :tx AND payment_transaction_id <> '' LIMIT 1");
+        $stmt->execute([':oid' => $orderId, ':tx' => $_COOKIE['bf_payment_' . $orderId] ?? '']);
         $orderRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
         if ($orderRow) {
             $email = (string)($orderRow['email'] ?? '');

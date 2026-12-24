@@ -5,7 +5,21 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/order_items.php';
 require_once __DIR__ . '/fivepost.php';
 require_once __DIR__ . '/order_logger.php';
-require_once __DIR__ . '/cdek_orders.php';
+require_once __DIR__ . '/delivery_availability.php';
+
+// Уникальный индекс orders.order_id разрешает гонку между параллельными заказами.
+function createUnpaidOrder(PDO $pdo, array $data): string {
+    for ($attempt = 0; $attempt < 32; $attempt++) {
+        $data['orderId'] = sprintf('BF-%05d', random_int(0, 99999));
+        try {
+            saveOrderToDb($pdo, $data, 'unpaid');
+            return $data['orderId'];
+        } catch (PDOException $e) {
+            if (($e->errorInfo[1] ?? 0) !== 1062) throw $e;
+        }
+    }
+    throw new RuntimeException('Не удалось выделить свободный номер заказа');
+}
 
 function saveOrderToDb(PDO $pdo, array $data, string $paymentStatus, string $transactionId = ''): void {
     $items = normalizeOrderItems($data);
@@ -21,11 +35,6 @@ function saveOrderToDb(PDO $pdo, array $data, string $paymentStatus, string $tra
             :fio, :phone, :tg_username, :email, :fivepost_point_id, :fivepost_point_name, :fivepost_point_address,
             :fivepost_point_type, :delivery_provider, :delivery_mode, :delivery_cost, :payment_status, :payment_transaction_id, NOW()
         )
-        ON DUPLICATE KEY UPDATE
-            payment_status = VALUES(payment_status),
-            payment_transaction_id = COALESCE(NULLIF(VALUES(payment_transaction_id), ''), payment_transaction_id),
-            email = COALESCE(NULLIF(VALUES(email), ''), email),
-            updated_at = NOW()
     ");
 
     $numPrice = $summary['price'] > 0
@@ -78,16 +87,19 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
             return;
         }
 
+        if (empty($order['payment_transaction_id']) || !hash_equals($order['payment_transaction_id'], $transactionId)) {
+            throw new RuntimeException('Платёж не соответствует заказу');
+        }
         $isCdek = ($order['delivery_provider'] ?? 'fivepost') === 'cdek';
         $carrier = $isCdek ? 'СДЭК' : '5Post';
         if ($isCdek) {
             if (!$lockAcquired) throw new RuntimeException('Не удалось заблокировать заказ для отправки в СДЭК');
-            if (empty($order['payment_transaction_id']) || !hash_equals($order['payment_transaction_id'], $transactionId)) {
-                throw new RuntimeException('Платёж не соответствует заказу');
-            }
             $pdo->prepare("UPDATE orders SET payment_status = 'paid', payment_transaction_id = :tx WHERE order_id = :oid")
                 ->execute([':oid' => $orderId, ':tx' => $transactionId]);
-            processCdekOrder($pdo, $order);
+            if (CDEK_CHECKOUT_ENABLED) {
+                require_once __DIR__ . '/cdek_orders.php';
+                processCdekOrder($pdo, $order);
+            }
         }
 
         $alreadyIn5Post = !empty($order['fivepost_status']) && in_array($order['fivepost_status'], ['CREATED', 'PROCESSING']);
@@ -142,13 +154,13 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
                     ':raw'     => is_string($c2cResponse['raw']) ? $c2cResponse['raw'] : json_encode($c2cResponse['raw'], JSON_UNESCAPED_UNICODE),
                     ':oid'     => $orderId
                 ]);
+                $order['fivepost_status'] = 'CREATED';
                 $order['fivepost_order_id'] = $c2cResponse['orderId'];
                 $order['fivepost_barcode'] = $c2cResponse['barcode'];
             } else {
-                $fallbackBarcode = '5P-' . strtoupper(substr(md5($orderId), 0, 10));
                 $upd = $pdo->prepare("
                     UPDATE orders SET 
-                        fivepost_barcode         = :f_bc,
+                        fivepost_barcode         = NULL,
                         fivepost_status          = 'PENDING_REGISTRATION',
                         fivepost_http_code       = :hcode,
                         fivepost_request_payload = :payload,
@@ -156,13 +168,13 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
                     WHERE order_id = :oid
                 ");
                 $upd->execute([
-                    ':f_bc'    => $fallbackBarcode,
                     ':hcode'   => (int)($c2cResponse['http_code'] ?? 0),
                     ':payload' => json_encode($c2cResponse['payload'] ?? [], JSON_UNESCAPED_UNICODE),
                     ':raw'     => is_string($c2cResponse['raw'] ?? null) ? $c2cResponse['raw'] : json_encode($c2cResponse, JSON_UNESCAPED_UNICODE),
                     ':oid'     => $orderId
                 ]);
-                $order['fivepost_barcode'] = $fallbackBarcode;
+                $order['fivepost_barcode'] = null;
+                $order['fivepost_status'] = 'PENDING_REGISTRATION';
             }
         }
 

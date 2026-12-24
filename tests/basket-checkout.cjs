@@ -273,7 +273,10 @@ const reply = async (req, body) => { req.resolve({ ok: true, json: async () => b
   assert.equal(createPayload.deliveryProvider, 'cdek');
   assert.equal(createPayload.deliveryQuoteCost, 550);
 
+  assert.ok(!('orderId' in createPayload));
+  const serverOrderId = 'BF-00123';
   await reply(createRequest, {
+    order_id: serverOrderId,
     success: true,
     confirmation_token: 'ct-test-token',
     payment_id: 'pay_test_123',
@@ -283,8 +286,8 @@ const reply = async (req, body) => { req.resolve({ ok: true, json: async () => b
 
   assert.ok(widgetInstance, 'YooKassa widget instantiated');
   assert.equal(widgetInstance.renderedTo, 'yookassaWidgetContainer', 'widget rendered into dedicated #yookassaWidgetContainer without destroying map DOM');
-  assert.equal(widgetInstance.cfg.return_url, 'http://localhost/payment-success.php?orderId=' + encodeURIComponent(createPayload.orderId), 'return_url matches HEAD 1:1');
-  assert.equal(localStorage.getItem('bf_pending_cart_order'), createPayload.orderId, 'pending cart order saved in localStorage');
+  assert.equal(widgetInstance.cfg.return_url, 'http://localhost/payment-success.php?orderId=' + encodeURIComponent(serverOrderId), 'return_url matches HEAD 1:1');
+  assert.equal(localStorage.getItem('bf_pending_cart_order'), serverOrderId, 'pending cart order saved in localStorage');
 
   // Widget success is not sufficient: preserve the cart until server confirmation.
   widgetInstance.handlers.success();
@@ -295,7 +298,7 @@ const reply = async (req, body) => { req.resolve({ ok: true, json: async () => b
   await reply(confirmRequest, { success: confirmed });
   assert.equal(BFCart.getTotalUnits(), confirmed ? 0 : 3, 'cart clears only after server confirms payment');
   assert.equal(elements.cartCountBadge.hidden, confirmed, 'header badge follows confirmed payment status');
-  assert.equal(windowObj.location.href, '/payment-success.php?orderId=' + createPayload.orderId);
+  assert.equal(windowObj.location.href, '/payment-success.php?orderId=' + serverOrderId);
 
   console.log('OK: cart state, server availability validation, multi-unit CDEK quote, YooKassa multi-item payload & auto-clear');
 })().catch(err => {

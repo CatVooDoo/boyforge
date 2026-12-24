@@ -118,10 +118,11 @@ function doPost(e) {
       targetRow = sheet.getLastRow() + 1;
     }
 
+    // До записи, чтобы Sheets не округлил длинный штрихкод и не убрал начальные нули.
+    sheet.getRange(targetRow, 3).setNumberFormat("@").setFontFamily("Courier New").setFontWeight("bold");
     sheet.getRange(targetRow, 1, 1, rowData.length).setValues([rowData]);
 
     sheet.getRange(targetRow, 12).setNumberFormat("@");
-    sheet.getRange(targetRow, 3).setNumberFormat("@").setFontFamily("Courier New").setFontWeight("bold");
     sheet.getRange(targetRow, 2).setNumberFormat("@").setFontFamily("Courier New");
     sheet.getRange(targetRow, 1, 1, 14).setVerticalAlignment("middle");
     

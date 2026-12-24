@@ -216,7 +216,8 @@ class FivePostClient {
     }
 
     public function createC2COrder(array $order): array {
-        $senderOrderId = (string)($order['order_id'] ?? ('BF-' . strtoupper(substr(md5(uniqid()), 0, 8))));
+        $senderOrderId = (string)($order['order_id'] ?? '');
+        if ($senderOrderId === '') throw new InvalidArgumentException('Не указан номер заказа');
         $clientOrderId = (string)($order['client_order_id'] ?? $senderOrderId);
         $receiverLocation = (string)($order['fivepost_point_id'] ?? '');
 
@@ -376,15 +377,22 @@ class FivePostClient {
             ];
         }
 
-        $json = json_decode((string)$response, true);
+        return self::parseOrderResponse($httpCode, (string)$response, $payload);
+    }
 
-        $isCreated = !empty($json['created']);
-        $hasExistingOrderData = !empty($json['orderId']) && !empty($json['cargoes'][0]['barcode']);
+    public static function parseOrderResponse(int $httpCode, string $response, array $payload): array {
+        $senderOrderId = $payload['senderOrderId'];
+        $json = json_decode($response, true, 512, JSON_BIGINT_AS_STRING);
 
-        if (($httpCode === 200 || $httpCode === 400 || $httpCode === 409) && is_array($json) && ($isCreated || $hasExistingOrderData)) {
+        $barcode = $json['cargoes'][0]['barcode'] ?? null;
+        $hasExistingOrderData = !empty($json['orderId']) && (is_string($barcode) || is_int($barcode))
+            && trim((string)$barcode) !== ''
+            && ($json['senderOrderId'] ?? $senderOrderId) === $senderOrderId;
+
+        if (($httpCode === 200 || $httpCode === 400 || $httpCode === 409) && is_array($json) && $hasExistingOrderData) {
             $fivepostOrderId = $json['orderId'] ?? null;
             $cargoData = $json['cargoes'][0] ?? [];
-            $fivepostBarcode = $cargoData['barcode'] ?? null;
+            $fivepostBarcode = (string)$barcode;
             $fivepostCargoId = $cargoData['cargoId'] ?? null;
 
             return [

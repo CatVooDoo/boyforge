@@ -28,7 +28,7 @@ const root = path.join(__dirname, '..');
       });
     });
     const base = `http://127.0.0.1:${port}`;
-    for (const url of ['/api/cdek-points.php?city=Москва', '/api/cdek-quote.php?point=MSK1&value=3200']) {
+    for (const url of ['/boyforgeadmin/api_cdek_status.php', '/api/cdek-points.php?city=Москва', '/api/cdek-quote.php?point=MSK1&value=3200']) {
       const response = await fetch(base + url);
       assert.equal(response.status, 503);
       const body = await response.json();
