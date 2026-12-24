@@ -3,7 +3,29 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 requireAdminAuth();
-$pageTitle = 'Слайдер главной страницы';
+require_once dirname(__DIR__) . '/includes/ticker.php';
+$editingTicker = ($_GET['tab'] ?? '') === 'ticker';
+$pageTitle = $editingTicker ? 'Бегущая строка' : 'Слайдер';
+if ($editingTicker) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS home_ticker (
+        id TINYINT PRIMARY KEY, message VARCHAR(200) NOT NULL, enabled TINYINT(1) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $ticker = loadTicker($pdo);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $ticker = ['message' => trim((string)($_POST['message'] ?? '')), 'enabled' => isset($_POST['enabled'])];
+        if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+            $error = 'Обновите страницу и повторите сохранение.';
+        } elseif (mb_strlen($ticker['message']) > 200 || ($ticker['enabled'] && $ticker['message'] === '')) {
+            $error = 'Введите текст до 200 символов.';
+        } else {
+            $pdo->prepare('INSERT INTO home_ticker (id, message, enabled) VALUES (1, ?, ?)
+                ON DUPLICATE KEY UPDATE message = VALUES(message), enabled = VALUES(enabled)')
+                ->execute([$ticker['message'], (int)$ticker['enabled']]);
+            header('Location: content.php?tab=ticker&saved=1');
+            exit;
+        }
+    }
+}
 $allSlides = getSliderSlidesByDevice($pdo, false);
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -11,12 +33,47 @@ require_once __DIR__ . '/includes/header.php';
 <div class="content-editor">
   <div class="page-head">
     <div>
-      <h1 class="page-title">Слайдер</h1>
-      <div class="page-subtitle">Управление изображениями десктопного и мобильного баннера на главной странице</div>
+      <h1 class="page-title"><?= $pageTitle ?></h1>
+      <div class="page-subtitle"><?= $editingTicker ? 'Полоса под главным баннером на компьютере и телефоне' : 'Управление баннерами на главной странице' ?></div>
     </div>
     <a href="/" target="_blank" rel="noopener" class="btn btn-secondary"><?= renderSvgIcon('external') ?> <span>Открыть витрину</span></a>
   </div>
-  <nav class="content-tabs-nav" aria-label="Разделы контента"><a href="content.php" class="content-tab-btn active" aria-current="page"><?= renderSvgIcon('layers') ?> Баннеры слайдера</a></nav>
+  <nav class="content-tabs-nav" aria-label="Разделы контента">
+    <?php foreach (['content.php' => 'Баннеры слайдера', 'content.php?tab=ticker' => 'Бегущая строка'] as $url => $label):
+        $current = $editingTicker === ($url !== 'content.php'); ?>
+      <a href="<?= $url ?>" class="content-tab-btn<?= $current ? ' active' : '' ?>" <?= $current ? 'aria-current="page"' : '' ?>><?= $label ?></a>
+    <?php endforeach; ?>
+  </nav>
+  <?php if ($editingTicker): ?>
+    <form method="post" class="table-card ticker-editor">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+      <div class="ticker-row"><label for="message">Текст объявления</label><small id="ticker-count"></small></div>
+      <input class="form-input" id="message" name="message" maxlength="200" placeholder="Например, скидка 10% при покупке двух изделий" value="<?= htmlspecialchars($ticker['message']) ?>">
+      <div class="ticker-row">
+        <label for="ticker-enabled">Показывать на главной странице</label>
+        <label class="switch-label"><input id="ticker-enabled" type="checkbox" name="enabled" <?= $ticker['enabled'] ? 'checked' : '' ?>><span class="slider"></span></label>
+      </div>
+      <div class="ticker-preview">
+        <div class="content-kicker">Предпросмотр</div>
+        <?php renderTicker($ticker['message']); ?>
+      </div>
+      <div><button class="btn btn-primary">Сохранить</button></div>
+      <?php if (isset($error)): ?><div role="alert"><?= htmlspecialchars($error) ?></div>
+      <?php elseif (isset($_GET['saved'])): ?><div role="status">Изменения сохранены</div><?php endif; ?>
+    </form>
+    <script>
+      const tickerInput = document.getElementById('message');
+      function previewTicker() {
+        document.getElementById('ticker-count').textContent = tickerInput.value.length + ' / 200';
+        document.querySelectorAll('.ticker-preview span').forEach(span => {
+          span.textContent = tickerInput.value.trim() || 'Ваше объявление';
+        });
+      }
+      tickerInput.addEventListener('input', previewTicker);
+      previewTicker();
+    </script>
+</div>
+<?php require __DIR__ . '/includes/footer.php'; return; endif; ?>
   <div class="stats-grid">
     <div class="stat-card"><div class="stat-icon-wrapper"><?= renderSvgIcon('image') ?></div><div class="stat-info"><span class="stat-value" id="statTotalCount"><?= count($allSlides['desktop']) + count($allSlides['mobile']) ?></span><span class="stat-label">Всего слайдов</span></div></div>
     <?php foreach (['desktop' => ['monitor', 'Десктоп'], 'mobile' => ['smartphone', 'Мобильная версия']] as $device => [$icon, $label]): ?>

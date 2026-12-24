@@ -11,6 +11,8 @@ try {
     $popularProducts = [];
 }
 
+require_once __DIR__ . '/includes/ticker.php';
+$ticker = loadTicker($pdo);
 $sliderSlides = getSliderSlidesByDevice($pdo, true);
 
 $pageTitle = 'BOYFORGE — кузница стильной одежды';
@@ -48,6 +50,10 @@ require __DIR__ . '/includes/components/header.php';
       <button class="hero-arrow hero-next" hidden aria-label="Следующий слайд">&#8250;</button>
       <div class="hero-dots" hidden role="group" aria-label="Слайды"></div>
     </section>
+
+    <?php if ($ticker['enabled'] && $ticker['message'] !== ''): ?>
+      <?php renderTicker($ticker['message']); ?>
+    <?php endif; ?>
 
      <!-- ===== 2. ПОПУЛЯРНЫЕ ПОЗИЦИИ ===== -->
     <section class="container section">
