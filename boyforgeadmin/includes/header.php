@@ -39,6 +39,7 @@ $isLogsActive = ($currentScript === 'logs.php');
         <a href="index.php" class="nav-link <?= $isProductsActive ? 'active' : '' ?>">Товары</a>
         <a href="categories.php" class="nav-link <?= $isCategoriesActive ? 'active' : '' ?>">Категории</a>
         <a href="orders.php" class="nav-link <?= $isOrdersActive ? 'active' : '' ?>">Заказы</a>
+        <a href="delivery.php" class="nav-link <?= $currentScript === 'delivery.php' ? 'active' : '' ?>">Доставка</a>
         <a href="cart_rules.php" class="nav-link <?= $isCartRulesActive ? 'active' : '' ?>">Правила корзины</a>
         <a href="content.php" class="nav-link <?= $isContentActive ? 'active' : '' ?>">Контент</a>
         <a href="logs.php" class="nav-link <?= $isLogsActive ? 'active' : '' ?>">Логи 5Post</a>

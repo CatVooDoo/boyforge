@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/config.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/order_items.php';
+require_once dirname(__DIR__) . '/includes/delivery_availability.php';
 require_once dirname(__DIR__) . '/includes/telegram.php';
 require_once dirname(__DIR__) . '/vendor/simplexlsxgen/SimpleXLSXGen.php';
 
@@ -140,6 +141,10 @@ foreach ($orders as $o) {
         ? '__CANCELLED__'
         : implode('; ', getOrderMarkCodes($o));
 
+    $delivery = orderDeliveryInfo($o);
+    $testLabel = ($o['delivery_mode'] ?? '') === 'sandbox' ? ' (ТЕСТ)' : '';
+    $tracking = $delivery['name'] === '5Post' && $delivery['status'] === 'PENDING_REGISTRATION'
+        ? 'Нет штрихкода' : $delivery['tracking'];
     $rows[] = [
         (string)($o['order_id'] ?? ''),
         (string)($o['created_at'] ?? ''),
@@ -152,8 +157,8 @@ foreach ($orders as $o) {
         (string)($o['size'] ?? ''),
         (string)($o['gender'] ?? ''),
         $price,
-        (($o['delivery_provider'] ?? 'fivepost') === 'cdek' ? 'СДЭК' . (($o['delivery_mode'] ?? '') === 'sandbox' ? ' (ТЕСТ)' : '') . ': ' . ($o['cdek_number'] ?? '') : '5Post: ' . (($o['fivepost_status'] ?? '') === 'PENDING_REGISTRATION' ? 'Нет штрихкода' : ($o['fivepost_barcode'] ?? ''))),
-        (string)(($o['delivery_provider'] ?? 'fivepost') === 'cdek' ? ($o['cdek_status'] ?? '') : ($o['fivepost_status'] ?? '')),
+        $delivery['name'] . $testLabel . ': ' . $tracking,
+        (string)$delivery['status'],
         (string)($o['fivepost_point_address'] ?? ''),
         (string)($o['fivepost_point_name'] ?? ''),
         $receiptStatusRu,

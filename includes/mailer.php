@@ -53,7 +53,9 @@ function sendOrderReceipt(array $order): void {
             return '- ' . formatOrderItemTitle($it, true) . " — {$sum} руб.";
         }, $items);
         $total = number_format((float)$order['price'] + (float)($order['delivery_cost'] ?? 0), 2, '.', ' ');
-        $mail->AltBody = "Спасибо за покупку!\nВаш заказ #{$order['order_id']} оплачен и передан в обработку.\nСостав заказа:\n" . implode("\n", $itemsLines) . "\nИтого: {$total} руб.\nДоставка: {$carrier} ({$order['fivepost_point_address']}).\n" . ($testDelivery ? 'ТЕСТ: посылка не будет отправлена.' : "Отслеживание после регистрации: {$trackingUrl}");
+        $trackingText = $testDelivery ? 'ТЕСТ: посылка не будет отправлена.' : "Отслеживание после регистрации: {$trackingUrl}";
+        if ($carrier === 'Ozon') $trackingText = 'Дождитесь уведомления от Ozon. Если у вас нет Ozon ID, код выдачи придёт на электронную почту.';
+        $mail->AltBody = "Спасибо за покупку!\nВаш заказ #{$order['order_id']} оплачен и передан в обработку.\nСостав заказа:\n" . implode("\n", $itemsLines) . "\nИтого: {$total} руб.\nДоставка: {$carrier} ({$order['fivepost_point_address']}).\n" . $trackingText;
 
         $mail->send();
     } catch (Exception $e) {

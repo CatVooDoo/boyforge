@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/env.php';
 require_once __DIR__ . '/order_items.php';
+require_once __DIR__ . '/delivery_availability.php';
 
 function sendTelegramNotification(array $order): void {
     $settingsFile = __DIR__ . '/settings.json';
@@ -51,8 +52,11 @@ function sendTelegramNotification(array $order): void {
     }
 
     $text .= "<b>Итого оплачено:</b> " . number_format((float)($order['price'] ?? 0) + (float)($order['delivery_cost'] ?? 0), 2, '.', ' ') . " руб.\n\n";
-    $carrier = ($order['delivery_provider'] ?? 'fivepost') === 'cdek' ? 'СДЭК' : '5Post';
+    $carrier = orderDeliveryInfo($order)['name'];
     $text .= '<b>Доставка (' . $carrier . "):</b>\n" . htmlspecialchars((string)($order['fivepost_point_address'] ?? 'Не указано'));
+    if ($carrier === 'Ozon') {
+        $text .= "\nОтправление: " . htmlspecialchars($order['ozon_posting_number'] ?? 'Проверьте регистрацию');
+    }
     if ($carrier === 'СДЭК') {
         $text .= "\nСтатус: " . htmlspecialchars((string)($order['cdek_status'] ?? 'PENDING'));
         $text .= "\nТрек: " . htmlspecialchars((string)($order['cdek_number'] ?? 'Ожидает регистрации'));

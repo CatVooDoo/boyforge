@@ -11,6 +11,32 @@ require_once dirname(__DIR__) . '/includes/delivery_availability.php';
 $pageTitle = 'Заказы (Закрывающие чеки)';
 $csrfToken = getCsrfToken();
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['retry_ozon'])) {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        http_response_code(403);
+        exit('Обновите страницу');
+    }
+    $id = (string)$_POST['retry_ozon'];
+    $lockName = 'bf_order_' . md5($id);
+    $lock = $pdo->prepare('SELECT GET_LOCK(?, 5)');
+    $lock->execute([$lockName]);
+    if ($lock->fetchColumn()) {
+        try {
+            $stmt = $pdo->prepare("SELECT * FROM orders WHERE order_id=? AND payment_status='paid'
+                AND delivery_provider='ozon' AND ozon_order_number IS NULL");
+            $stmt->execute([$id]);
+            if ($retry = $stmt->fetch()) {
+                require_once dirname(__DIR__) . '/includes/ozon.php';
+                processOzonOrder($pdo, $retry, new OzonClient($id));
+            }
+        } finally {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
+        }
+    }
+    header('Location: orders.php');
+    exit;
+}
+
 $stmt = $pdo->query("
     SELECT * FROM orders 
     WHERE payment_status = 'paid' 
@@ -380,6 +406,15 @@ tr.order-color-teal td:first-child {
                     <?php if (!empty($order['cdek_error'])): ?><div style="font-size:12px; color:#b91c1c;"><?= htmlspecialchars($order['cdek_error']) ?></div><?php endif; ?>
                     <?php if (CDEK_CHECKOUT_ENABLED && !empty($order['cdek_uuid'])): ?>
                       <button type="button" class="btn btn-sm" data-cdek-refresh="<?= htmlspecialchars($order['order_id']) ?>">Обновить статус</button>
+                    <?php endif; ?>
+                  <?php elseif ($order['delivery_provider'] === 'ozon'): ?>
+                    <strong>Ozon · <?= htmlspecialchars($order['ozon_posting_number'] ?? 'Проверьте регистрацию') ?></strong>
+                    <div><?= htmlspecialchars($order['fivepost_point_address']) ?></div>
+                    <?php if (empty($order['ozon_order_number'])): ?>
+                    <form method="post">
+                      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken) ?>">
+                      <button type="submit" class="btn btn-secondary btn-sm" name="retry_ozon" value="<?= htmlspecialchars($order['order_id']) ?>">Повторить регистрацию</button>
+                    </form>
                     <?php endif; ?>
                   <?php elseif (($order['fivepost_status'] ?? '') !== 'PENDING_REGISTRATION' && !empty($order['fivepost_barcode'])): ?>
                     <div style="font-weight:600; color:#10b981;"><?= htmlspecialchars($order['fivepost_barcode']) ?></div>

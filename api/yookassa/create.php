@@ -19,7 +19,7 @@ if (!is_array($input)) {
 }
 
 $provider = $input['deliveryProvider'] ?? 'fivepost';
-if (!in_array($provider, ['fivepost', 'cdek'], true)) {
+if (!in_array($provider, ['fivepost', 'ozon', 'cdek'], true)) {
     http_response_code(400);
     echo json_encode(['success' => false, 'error' => 'Неизвестная служба доставки'], JSON_UNESCAPED_UNICODE);
     exit;
@@ -38,6 +38,10 @@ if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
 }
 
 try {
+    $config = deliveryConfig($pdo);
+    if ($provider !== 'cdek' && !$config[$provider]) {
+        throw new InvalidArgumentException('Служба доставки отключена. Обновите страницу.');
+    }
     $pricing = priceCheckout($pdo, $input);
 } catch (InvalidArgumentException $e) {
     http_response_code(422);
@@ -67,6 +71,22 @@ $input['deliveryProvider'] = $provider;
 $input['deliveryCost'] = 0;
 $input['deliveryMode'] = 'production';
 $deliveryCost = 0.0;
+if ($provider === 'ozon') {
+    require_once __DIR__ . '/../../includes/ozon.php';
+    try {
+        $pointId = filter_var($input['fivepostPointId'] ?? null, FILTER_VALIDATE_INT);
+        $point = $pdo->prepare('SELECT id FROM ozon_points WHERE id=?');
+        $point->execute([$pointId]);
+        if (!$pointId || !$point->fetchColumn()) throw new InvalidArgumentException('Выберите пункт выдачи Ozon.');
+        $input['fivepostPointId'] = (string)$pointId;
+        $input['ozonPayload'] = prepareOzonShipment(new OzonClient('ozon-' . bin2hex(random_bytes(6))), $input, $config, $priceValue, $totalUnits);
+    } catch (Throwable $e) {
+        http_response_code($e instanceof InvalidArgumentException ? 422 : 503);
+        echo json_encode(['success' => false, 'error' => $e instanceof InvalidArgumentException
+            ? $e->getMessage() : 'Ozon временно недоступен. Повторите попытку позже.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
 if ($provider === 'cdek') {
     try {
         require_once __DIR__ . '/../../includes/cdek_orders.php';

@@ -23,14 +23,21 @@ function insertWithShortOrderId(PDO $pdo, array $data): string {
 }
 
 function createUnpaidOrder(PDO $pdo, array $data): string {
-    if (($data['promoCode'] ?? '') === '') return insertWithShortOrderId($pdo, $data);
+    $ozon = ($data['deliveryProvider'] ?? '') === 'ozon';
+    if (!$ozon && ($data['promoCode'] ?? '') === '') return insertWithShortOrderId($pdo, $data);
 
     // Сериализуем проверку последней активации и запись заказа до обращения к ЮKassa.
     $pdo->beginTransaction();
     try {
-        $promo = findActivePromo($pdo, $data['promoCode'], true);
-        $data['promoCode'] = $promo['code'];
+        if (($data['promoCode'] ?? '') !== '') {
+            $promo = findActivePromo($pdo, $data['promoCode'], true);
+            $data['promoCode'] = $promo['code'];
+        }
         $id = insertWithShortOrderId($pdo, $data);
+        if ($ozon) {
+            $pdo->prepare('UPDATE orders SET ozon_payload=?, ozon_key=UUID() WHERE order_id=?')
+                ->execute([json_encode($data['ozonPayload'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id]);
+        }
         $pdo->commit();
         return $id;
     } catch (Throwable $e) {
@@ -109,8 +116,14 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
             throw new RuntimeException('Платёж не соответствует заказу');
         }
         $isCdek = ($order['delivery_provider'] ?? 'fivepost') === 'cdek';
-        $carrier = $isCdek ? 'СДЭК' : '5Post';
-        if ($isCdek) {
+        $isOzon = ($order['delivery_provider'] ?? '') === 'ozon';
+        if ($isOzon) {
+            if (!$lockAcquired) throw new RuntimeException('Не удалось заблокировать заказ Ozon');
+            if (!in_array($order['payment_status'], ['unpaid', 'paid'], true)) return;
+            $pdo->prepare("UPDATE orders SET payment_status='paid' WHERE order_id=?")->execute([$orderId]);
+            require_once __DIR__ . '/ozon.php';
+            processOzonOrder($pdo, $order, new OzonClient($orderId));
+        } elseif ($isCdek) {
             if (!$lockAcquired) throw new RuntimeException('Не удалось заблокировать заказ для отправки в СДЭК');
             $pdo->prepare("UPDATE orders SET payment_status = 'paid', payment_transaction_id = :tx WHERE order_id = :oid")
                 ->execute([':oid' => $orderId, ':tx' => $transactionId]);
@@ -123,7 +136,7 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
         $alreadyIn5Post = !empty($order['fivepost_status']) && in_array($order['fivepost_status'], ['CREATED', 'PROCESSING']);
         $alreadyInSheets = !empty($order['google_sheets_sent']);
 
-        if (!$isCdek && !$alreadyIn5Post) {
+        if (!$isOzon && !$isCdek && !$alreadyIn5Post) {
             $pdo->prepare("UPDATE orders SET fivepost_status = 'PROCESSING', payment_status = 'paid', payment_transaction_id = :tx WHERE order_id = :oid AND (fivepost_status IS NULL OR fivepost_status = 'PENDING' OR fivepost_status = '')")
                 ->execute([':oid' => $orderId, ':tx' => $transactionId]);
 
@@ -209,11 +222,13 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
                     ? implode("\n", array_map(static fn(array $i): string => formatOrderItemTitle($i, true), $sheetItems))
                     : (string)$order['product_name'];
 
+                $delivery = orderDeliveryInfo($order);
+                $carrier = $delivery['name'];
                 $googlePayload = [
                     'date'                 => date('d.m.Y H:i:s'),
                     'orderId'              => $orderId,
-                    'fivepostOrderId'      => ($isCdek ? $order['cdek_uuid'] : ($order['fivepost_order_id'] ?? null)) ?? '—',
-                    'fivepostBarcode'      => ($isCdek ? $order['cdek_number'] : ($order['fivepost_barcode'] ?? null)) ?? '—',
+                    'fivepostOrderId'      => $delivery['id'] ?? '—',
+                    'fivepostBarcode'      => $delivery['tracking'] ?? '—',
                     'fio'                  => $order['fio'],
                     'phone'                => $safePhone,
                     'tgUsername'           => $contactInfo,
@@ -223,7 +238,7 @@ function processPaidOrder(PDO $pdo, string $orderId, string $transactionId): voi
                     'size'                 => $order['size'],
                     'price'                => number_format((float)$order['price'] + (float)($order['delivery_cost'] ?? 0), 2, '.', ' ') . ' ₽',
                     'transactionId'        => "#{$transactionId}",
-                    'status'               => 'Оплачен (ЮKassa), ' . $carrier . ': ' . ($isCdek ? ($order['cdek_status'] ?? 'PENDING') : ($order['fivepost_status'] ?? 'PENDING')) . ($isCdek && $order['delivery_mode'] === 'sandbox' ? ' (ТЕСТ)' : '')
+                    'status'               => 'Оплачен (ЮKassa), ' . $carrier . ': ' . ($delivery['status'] ?? 'PENDING') . ($isCdek && $order['delivery_mode'] === 'sandbox' ? ' (ТЕСТ)' : '')
                 ];
 
                 $ch = curl_init($googleScriptUrl);

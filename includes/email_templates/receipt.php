@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/order_items.php';
+require_once dirname(__DIR__) . '/delivery_availability.php';
 
 $orderId = htmlspecialchars((string)($order['order_id'] ?? 'N/A'));
 $fio = htmlspecialchars((string)($order['fio'] ?? 'Клиент'));
@@ -13,8 +14,8 @@ if ($goodsSum <= 0) {
 }
 $deliveryCostVal = (float)($order['delivery_cost'] ?? 0);
 $price = number_format($goodsSum + $deliveryCostVal, 2, '.', ' ') . ' ₽';
-$carrier = ($order['delivery_provider'] ?? 'fivepost') === 'cdek' ? 'СДЭК' : '5Post';
-$trackingUrl = $carrier === 'СДЭК' ? 'https://www.cdek.ru/ru/tracking/' : 'https://fivepost.ru';
+$carrier = orderDeliveryInfo($order)['name'];
+$trackingUrl = $carrier === 'СДЭК' ? 'https://www.cdek.ru/ru/tracking/' : ($carrier === 'Ozon' ? '' : 'https://fivepost.ru');
 $testDelivery = $carrier === 'СДЭК' && ($order['delivery_mode'] ?? '') === 'sandbox';
 $pointAddress = htmlspecialchars((string)($order['fivepost_point_address'] ?? '-'));
 $date = date('d.m.Y H:i');
@@ -120,8 +121,12 @@ $date = date('d.m.Y H:i');
                             <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.5; color: #555555;">
                                 <?= $testDelivery ? 'Это тестовый заказ.' : 'В ближайшее время передадим заказ в службу доставки.' ?><br>
                                 Служба доставки: <?= $carrier ?><?= $testDelivery ? ' (тестовое отправление, посылка не будет отправлена)' : '' ?>.<br>
+                                <?php if ($carrier === 'Ozon'): ?>
+                                Дождитесь уведомления от Ozon. Если у вас нет Ozon ID, код выдачи придёт на электронную почту.
+                                <?php else: ?>
                                 <?= $testDelivery ? 'Тестовый трек не предназначен для реальной доставки.' : 'После регистрации посылки отслеживать заказ можно на сайте:' ?>
                                 <a href="<?= $trackingUrl ?>" style="color: #111111; font-weight: 500;"><?= $carrier ?></a>
+                                <?php endif; ?>
                             </p>
                         </td>
                     </tr>
