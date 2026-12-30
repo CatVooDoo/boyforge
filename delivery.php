@@ -2,6 +2,9 @@
 declare(strict_types=1);
 require_once __DIR__ . '/includes/delivery_availability.php';
 
+require_once __DIR__ . '/includes/db.php';
+$options = deliveryConfig($pdo);
+$carriers = array_filter([$options['fivepost'] ? '5Post' : '', $options['ozon'] ? 'Ozon' : '', CDEK_CHECKOUT_ENABLED ? 'СДЭК' : '']);
 $pageTitle = 'Доставка — BOYFORGE';
 $bodyClass = 'page-delivery';
 
@@ -17,7 +20,7 @@ require __DIR__ . '/includes/components/header.php';
       <!-- ===== HERO ===== -->
       <section class="svc-hero reveal">
         <h1>Как посылка<br>доедет до вас</h1>
-        <p>Выбирайте <?= CDEK_CHECKOUT_ENABLED ? '5Post или СДЭК и удобный пункт выдачи' : 'удобный пункт выдачи 5Post' ?> при оформлении заказа. Доставку за пределы России обсудим в Telegram.</p>
+        <p>Выбирайте удобный пункт выдачи при оформлении заказа. Доставку за пределы России обсудим в Telegram.</p>
       </section>
 
       <!-- ===== FACTS ===== -->
@@ -27,8 +30,8 @@ require __DIR__ . '/includes/components/header.php';
           <span class="fact-label">дней по России в среднем</span>
         </div>
         <div class="delivery-fact">
-          <span class="fact-num"><?= CDEK_CHECKOUT_ENABLED ? '2' : '1' ?></span>
-          <span class="fact-label"><?= CDEK_CHECKOUT_ENABLED ? 'службы доставки: 5Post и СДЭК' : 'служба доставки: 5Post' ?></span>
+          <span class="fact-num"><?= count($carriers) ?></span>
+          <span class="fact-label"><?= implode(' и ', $carriers) ?></span>
         </div>
         <div class="delivery-fact">
           <span class="fact-num">СНГ</span>
@@ -64,7 +67,7 @@ require __DIR__ . '/includes/components/header.php';
           <div class="delivery-num">4</div>
           <div class="delivery-body">
             <h3>Получение</h3>
-            <p>Забираете посылку в выбранном пункте <?= CDEK_CHECKOUT_ENABLED ? '5Post или СДЭК' : '5Post' ?>. Служба доставки сообщит о готовности к выдаче.</p>
+            <p>Забираете посылку в выбранном пункте <?= implode(' или ', $carriers) ?>. Служба доставки сообщит о готовности к выдаче.</p>
           </div>
         </div>
       </div>
@@ -72,11 +75,20 @@ require __DIR__ . '/includes/components/header.php';
       <!-- ===== SERVICES ===== -->
       <h2 class="section-title reveal">Службы доставки</h2>
       <div class="svc-cards">
+        <?php if ($options['fivepost']): ?>
         <div class="svc-card reveal">
           <h3>5Post</h3>
           <p class="svc-card-tag">Пятёрочка / Перекрёсток</p>
           <p>Получайте заказы в магазинах и постаматах сети. Выберите удобную точку на карте при оформлении.</p>
         </div>
+        <?php endif; ?>
+        <?php if ($options['ozon']): ?>
+        <div class="svc-card reveal">
+          <h3>Ozon</h3>
+          <p class="svc-card-tag">Пункты выдачи</p>
+          <p>Выберите ПВЗ Ozon на карте или найдите его по адресу при оформлении заказа.</p>
+        </div>
+        <?php endif; ?>
         <?php if (CDEK_CHECKOUT_ENABLED): ?>
         <div class="svc-card reveal">
           <h3>СДЭК</h3>
@@ -88,8 +100,8 @@ require __DIR__ . '/includes/components/header.php';
 
       <!-- ===== CONDITIONS ===== -->
       <div class="delivery-note reveal">
-        <p><strong>Условия доставки:</strong> <?= CDEK_CHECKOUT_ENABLED ? 'службу доставки выбираете вы' : 'выберите удобный пункт выдачи 5Post' ?> при оформлении заказа.</p>
-        <p>Доставку 5Post оплачивает магазин.</p>
+        <p><strong>Условия доставки:</strong> выберите удобный пункт выдачи при оформлении заказа.</p>
+        <p>Доставку в ПВЗ <?= implode(' и ', array_filter([$options['fivepost'] ? '5Post' : '', $options['ozon'] ? 'Ozon' : ''])) ?> оплачивает магазин.</p>
         <?php if (CDEK_CHECKOUT_ENABLED): ?>
         <p>Стоимость доставки СДЭК добавляется к стоимости товара и оплачивается онлайн.</p>
         <?php endif; ?>

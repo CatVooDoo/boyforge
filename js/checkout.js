@@ -130,7 +130,7 @@
     const renderedPointIds = new Set();
     let boundsDebounceTimer = null;
     let isProgrammaticMove = false;
-    let deliveryProvider = "fivepost";
+    let deliveryProvider = document.querySelector("[data-delivery-provider].is-active")?.dataset.deliveryProvider || "fivepost";
     let deliveryQuote = null;
     let deliveryQuoteSignature = "";
     let deliveryMode = null;
@@ -140,8 +140,8 @@
     const providerButtons = document.querySelectorAll("[data-delivery-provider]");
     const quoteEl = document.getElementById("deliveryQuote");
     const pointList = document.getElementById("deliveryPointList");
-    const carrierName = () => deliveryProvider === "cdek" ? "СДЭК" : "5Post";
-    const pointsEndpoint = () => deliveryProvider === "cdek" ? "/api/cdek-points.php?" : "/api/fivepost-points.php?";
+    const carrierName = () => deliveryProvider === "ozon" ? "Ozon" : deliveryProvider === "cdek" ? "СДЭК" : "5Post";
+    const pointsEndpoint = () => `/api/${deliveryProvider}-points.php?`;
 
     function escapeHtml(str) {
       if (!str) return "";
@@ -358,7 +358,7 @@
 
     async function chooseDeliveryPoint(point) {
       if (deliveryProvider !== "cdek") {
-        handleSelect5PostPoint(point);
+        handleSelectPoint(point);
         if (submitBtn) {
           const totals = getCheckoutTotals();
           submitBtn.textContent = "Оплатить " + totals.goodsTotal.toLocaleString("ru-RU") + " ₽ онлайн";
@@ -382,7 +382,7 @@
         deliveryQuote = data.quote;
         deliveryQuoteSignature = value + ":" + totals.totalUnits;
         updateDeliveryMode(data.mode);
-        handleSelect5PostPoint(data.point);
+        handleSelectPoint(data.point);
         const total = Math.round((totals.goodsTotal + data.quote.cost) * 100) / 100;
         if (quoteEl) {
           quoteEl.hidden = false;
@@ -423,7 +423,7 @@
       }, 2500);
     }
 
-    function handleSelect5PostPoint(point) {
+    function handleSelectPoint(point) {
       if (!point) return;
 
       const pointId = point.id || "";
@@ -451,7 +451,13 @@
       showStatus("", null);
     }
 
+    let ozonPinLayout;
     function createCustomPinLayout() {
+      if (deliveryProvider === "ozon" && typeof ymaps !== "undefined") {
+        return ozonPinLayout ||= ymaps.templateLayoutFactory.createClass(
+          '<div class="bf-map-pin"><div class="bf-pin-body" style="background:#005bff;color:white;font:bold 12px Arial">Ozon</div><div class="bf-pin-tail" style="border-top-color:#005bff"></div></div>'
+        );
+      }
       if (deliveryProvider === "cdek" && typeof ymaps !== "undefined") {
         if (!cdekPinLayout) cdekPinLayout = ymaps.templateLayoutFactory.createClass(
           '<div class="bf-map-pin cdek-pin" title="$[properties.hintContent]">' +
@@ -511,8 +517,8 @@
 
     function renderMarkers(points, adjustViewport) {
       if (pointList) {
-        pointList.hidden = deliveryProvider !== "cdek" || !points?.length;
-        pointList.innerHTML = deliveryProvider === "cdek" ? (points || []).map(p => `<button type="button" class="delivery-point-choice" data-point-id="${escapeHtml(p.id)}"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.full_address)}</span><span>${escapeHtml(p.work_hours)}</span></button>`).join("") : "";
+        pointList.hidden = deliveryProvider === "fivepost" || !points?.length;
+        pointList.innerHTML = deliveryProvider !== "fivepost" ? (points || []).map(p => `<button type="button" class="delivery-point-choice" data-point-id="${escapeHtml(p.id)}"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.full_address)}</span><span>${escapeHtml(p.work_hours)}</span></button>`).join("") : "";
       }
       currentPoints = points || [];
       if (typeof adjustViewport === "undefined") adjustViewport = true;

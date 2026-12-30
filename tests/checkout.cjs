@@ -19,7 +19,7 @@ const ids = ['orderModalBtn', 'orderModal', 'orderForm', 'orderFio', 'orderEmail
   'fivepostPointDetails', 'fivepostSelectedCard', 'fivepostMapWrapper', 'fivepostCustomMap', 'fivepostCitySearch',
   'fivepostCityClear', 'fivepostMapLoader', 'deliveryNotice', 'deliveryQuote', 'deliveryPointList', 'orderPolicyAgree'];
 const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
-const providers = ['fivepost', 'cdek'].map(provider => Object.assign(new Element(), {dataset: {deliveryProvider: provider}}));
+const providers = ['fivepost', 'cdek', 'ozon'].map(provider => Object.assign(new Element(), {dataset: {deliveryProvider: provider}}));
 const requests = [];
 let ready;
 const document = {
@@ -83,5 +83,15 @@ const choose = id => elements.deliveryPointList.listeners.click({target: {closes
   assert.equal(fivepostPayload.deliveryProvider, 'fivepost');
   assert.equal(fivepostPayload.deliveryQuoteCost, undefined, '5Post has no customer delivery surcharge');
   await reply(requests[9], {success: false, error: 'Controlled end of test'});
-  console.log('OK: switching, stale responses, CDEK total and payment payload, seller-paid 5Post');
+  providers[2].listeners.click();
+  assert.equal(elements.fivepostPointId.value, '');
+  assert.match(requests[10].url, /ozon-points/);
+  await reply(requests[10], {success: true, points: [point('123')]});
+  choose('123');
+  elements.orderForm.listeners.submit({preventDefault() {}});
+  const ozon = JSON.parse(requests[11].options.body);
+  assert.equal(ozon.deliveryProvider, 'ozon');
+  assert.equal(ozon.fivepostPointId, '123');
+  assert.equal(ozon.deliveryQuoteCost, undefined);
+  console.log('OK: Ozon, switching, stale responses, CDEK total and payment payload, seller-paid 5Post');
 })().catch(error => { console.error(error); process.exitCode = 1; });
