@@ -51,7 +51,7 @@ require __DIR__ . '/includes/header.php';
   <h2>Службы в корзине</h2>
   <label><input type="checkbox" name="fivepost" <?= $config['fivepost'] ? 'checked' : '' ?>> 5Post</label>
   <label><input type="checkbox" name="ozon" <?= $config['ozon'] ? 'checked' : '' ?>> Ozon</label>
-  <p>Доставку оплачивает магазин. Изменения действуют для новых заказов.</p>
+  <p>Доставку 5Post оплачивает магазин. Тариф Ozon добавляется к оплате покупателя. Изменения действуют для новых заказов.</p>
   <h2>Ozon Доставка</h2>
   <p>Ключи API <?= ozonConfigured() ? 'указаны' : 'не заданы в .env' ?>.
   ПВЗ (<?= $pointCount ?>) <?= $config['synced_at'] ? 'обновлены ' . htmlspecialchars($config['synced_at']) . ' для метода ' . (int)$config['synced_method'] : 'ещё не загружены' ?>.</p>

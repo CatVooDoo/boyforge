@@ -201,7 +201,7 @@ require __DIR__ . '/includes/components/header.php';
               <button class="accordion-head" type="button">Доставка и оплата <span class="plus">+</span></button>
               <div class="accordion-body"><div class="accordion-body-inner">
                 <p>Выберите удобный пункт выдачи на карте при оформлении заказа.
-                Доставку оплачивает магазин.
+                После выбора пункта выдачи вы увидите итоговую сумму с учётом доставки.
                 Оплата — онлайн картой или СБП, электронный чек придёт на email. Доставку за пределы России согласуем в Telegram.</p>
               </div></div>
             </div>

@@ -264,11 +264,20 @@ function getOrderMarkCodes(array $order): array {
     return $codes;
 }
 
+function deliveryReceiptLabel(string $provider): string {
+    $carrier = match ($provider) {
+        'ozon' => 'Ozon',
+        'fivepost' => '5Post',
+        default => 'СДЭК',
+    };
+    return "Доставка $carrier до пункта выдачи";
+}
+
 /**
  * Формирует массив items для чека предоплаты (54-ФЗ full_prepayment) в ЮKassa /v3/payments.
  * В ЮKassa amount.value всегда указывается за 1 единицу товара, а quantity — количество штук.
  */
-function buildYookassaPrepaymentItems(array $items, int $vatCode, float $deliveryCost = 0.0, string $orderId = ''): array {
+function buildYookassaPrepaymentItems(array $items, int $vatCode, float $deliveryCost = 0.0, string $orderId = '', string $provider = 'cdek'): array {
     $receiptItems = [];
     $prefix = $orderId !== '' ? "Заказ {$orderId}: " : '';
     $isSingleLine = count($items) === 1;
@@ -297,7 +306,7 @@ function buildYookassaPrepaymentItems(array $items, int $vatCode, float $deliver
 
     if ($deliveryCost > 0) {
         $receiptItems[] = [
-            'description'     => 'Доставка СДЭК до пункта выдачи',
+            'description'     => deliveryReceiptLabel($provider),
             'quantity'        => 1.000,
             'amount'          => [
                 'value'    => number_format($deliveryCost, 2, '.', ''),
@@ -377,7 +386,7 @@ function buildYookassaClosingReceiptPayload(
 
     if ($deliveryCost > 0) {
         $receiptItems[] = [
-            'description'     => 'Доставка СДЭК до пункта выдачи',
+            'description'     => deliveryReceiptLabel($order['delivery_provider'] ?? 'cdek'),
             'quantity'        => '1.000',
             'amount'          => [
                 'value'    => number_format($deliveryCost, 2, '.', ''),
@@ -415,7 +424,7 @@ function buildYookassaClosingReceiptPayload(
 /**
  * Формирует объект receipt для чека возврата (54-ФЗ) в запросе ЮKassa POST /v3/refunds.
  * Сохраняет 100% структуру параметров старого рабочего кода (internet, timezone, type, send, payment_id, settlements, full_payment)
- * и разворачивает массив items при возврате корзины из нескольких товаров / маркированных единиц / доставки СДЭК.
+ * и разворачивает массив items при возврате корзины из нескольких товаров / маркированных единиц / доставки.
  */
 function buildYookassaRefundReceiptPayload(
     array $order,
@@ -487,7 +496,7 @@ function buildYookassaRefundReceiptPayload(
 
         if ($isFullRefund && $deliveryCost > 0) {
             $receiptItems[] = [
-                'description'     => 'Возврат: Доставка СДЭК до пункта выдачи',
+                'description'     => 'Возврат: ' . deliveryReceiptLabel($order['delivery_provider'] ?? 'cdek'),
                 'quantity'        => '1.000',
                 'amount'          => [
                     'value'    => number_format($deliveryCost, 2, '.', ''),

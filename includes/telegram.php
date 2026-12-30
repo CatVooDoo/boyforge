@@ -55,6 +55,7 @@ function sendTelegramNotification(array $order): void {
     $carrier = orderDeliveryInfo($order)['name'];
     $text .= '<b>Доставка (' . $carrier . "):</b>\n" . htmlspecialchars((string)($order['fivepost_point_address'] ?? 'Не указано'));
     if ($carrier === 'Ozon') {
+        $text .= "\nДоставка: " . number_format((float)($order['delivery_cost'] ?? 0), 2, '.', ' ') . ' руб.';
         $text .= "\nОтправление: " . htmlspecialchars($order['ozon_posting_number'] ?? 'Проверьте регистрацию');
     }
     if ($carrier === 'СДЭК') {

@@ -101,7 +101,8 @@ require __DIR__ . '/includes/components/header.php';
       <!-- ===== CONDITIONS ===== -->
       <div class="delivery-note reveal">
         <p><strong>Условия доставки:</strong> выберите удобный пункт выдачи при оформлении заказа.</p>
-        <p>Доставку в ПВЗ <?= implode(' и ', array_filter([$options['fivepost'] ? '5Post' : '', $options['ozon'] ? 'Ozon' : ''])) ?> оплачивает магазин.</p>
+        <?php if ($options['fivepost']): ?><p>Доставку в ПВЗ 5Post оплачивает магазин.</p><?php endif; ?>
+        <?php if ($options['ozon']): ?><p>Доставку Ozon вы оплачиваете вместе с товарами. Стоимость и итоговую сумму покажем после выбора пункта выдачи.</p><?php endif; ?>
         <?php if (CDEK_CHECKOUT_ENABLED): ?>
         <p>Стоимость доставки СДЭК добавляется к стоимости товара и оплачивается онлайн.</p>
         <?php endif; ?>

@@ -28,6 +28,8 @@ function deliveryConfig(PDO $pdo): array {
         $config = false;
     }
     if (!$config) return ['fivepost' => true, 'ozon' => false];
+    // У каждого метода отгрузки может быть свой пункт приёма отправлений.
+    $config['origin_point_id'] = (int)env_get('OZON_ORIGIN_POINT_' . (int)$config['method_id']);
     $config['ozon'] = $config['ozon'] && ozonConfigured() && $config['synced_at']
         && $config['method_id'] == $config['synced_method'];
     if (!$config['ozon']) $config['fivepost'] = true;

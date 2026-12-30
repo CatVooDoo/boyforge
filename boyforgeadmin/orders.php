@@ -409,6 +409,7 @@ tr.order-color-teal td:first-child {
                     <?php endif; ?>
                   <?php elseif ($order['delivery_provider'] === 'ozon'): ?>
                     <strong>Ozon · <?= htmlspecialchars($order['ozon_posting_number'] ?? 'Проверьте регистрацию') ?></strong>
+                    <div>Доставка: <?= number_format((float)($order['delivery_cost'] ?? 0), 2, '.', ' ') ?> ₽</div>
                     <div><?= htmlspecialchars($order['fivepost_point_address']) ?></div>
                     <?php if (empty($order['ozon_order_number'])): ?>
                     <form method="post">

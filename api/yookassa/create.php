@@ -74,12 +74,9 @@ $deliveryCost = 0.0;
 if ($provider === 'ozon') {
     require_once __DIR__ . '/../../includes/ozon.php';
     try {
-        $pointId = filter_var($input['fivepostPointId'] ?? null, FILTER_VALIDATE_INT);
-        $point = $pdo->prepare('SELECT id FROM ozon_points WHERE id=?');
-        $point->execute([$pointId]);
-        if (!$pointId || !$point->fetchColumn()) throw new InvalidArgumentException('Выберите пункт выдачи Ozon.');
-        $input['fivepostPointId'] = (string)$pointId;
+        $input['fivepostPointId'] = (string)ozonPickupId($pdo, $input['fivepostPointId'] ?? null);
         $input['ozonPayload'] = prepareOzonShipment(new OzonClient('ozon-' . bin2hex(random_bytes(6))), $input, $config, $priceValue, $totalUnits);
+        $deliveryCost = $input['deliveryCost'];
     } catch (Throwable $e) {
         http_response_code($e instanceof InvalidArgumentException ? 422 : 503);
         echo json_encode(['success' => false, 'error' => $e instanceof InvalidArgumentException
@@ -143,7 +140,7 @@ logOrderEvent($orderId, 'order_created', [
 $taxSystemCode = (int)(env_get('YOOKASSA_TAX_SYSTEM') ?: '1');
 $vatCode = (int)(env_get('YOOKASSA_VAT_CODE') ?: '1');
 
-$receiptItems = buildYookassaPrepaymentItems($verifiedItems, $vatCode, $deliveryCost, $orderId);
+$receiptItems = buildYookassaPrepaymentItems($verifiedItems, $vatCode, $deliveryCost, $orderId, $provider);
 
 $paymentData = [
     'amount' => [

@@ -3,7 +3,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/delivery_availability.php';
 header('Content-Type: application/json; charset=utf-8');
-if (!deliveryConfig($pdo)['ozon']) {
+$config = deliveryConfig($pdo);
+if (!$config['ozon']) {
     http_response_code(503);
     exit(json_encode(['success'=>false, 'error'=>'Доставка Ozon отключена']));
 }
@@ -22,6 +23,10 @@ if (isset($_GET['bounds'])) {
     $terms = preg_split('/[\s,]+/u', mb_substr($search, 0, 120), 6, PREG_SPLIT_NO_EMPTY);
     foreach ($terms as $term) $params[] = '%' . addcslashes($term, '%_\\') . '%';
     $where = $params ? implode(' AND ', array_fill(0, count($params), 'full_address LIKE ?')) : '0';
+}
+if ($config['origin_point_id'] > 0) {
+    $where .= ' AND id <> ?';
+    $params[] = $config['origin_point_id'];
 }
 $stmt = $pdo->prepare("SELECT *, 'PVZ' AS type, '' AS work_hours FROM ozon_points WHERE $where LIMIT 300");
 $stmt->execute($params);

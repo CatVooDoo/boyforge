@@ -233,7 +233,20 @@
       Object.keys(values).forEach(id => { const el = document.getElementById(id); if (el) el.textContent = values[id]; });
       if (submitBtn && !activeYookassaWidget) submitBtn.textContent = "Оплатить " + formatRub(totals.goodsTotal + delivery) + " онлайн";
       if (quoteEl && deliveryQuote) {
-        quoteEl.textContent = "Доставка: " + formatRub(delivery) + " · " + deliveryQuote.days_min + "–" + deliveryQuote.days_max + " дн. Итого: " + formatRub(totals.goodsTotal + delivery);
+        const days = deliveryProvider === "ozon"
+          ? (deliveryQuote.days > 0 ? " · около " + deliveryQuote.days + " дн." : "")
+          : " · " + deliveryQuote.days_min + "–" + deliveryQuote.days_max + " дн.";
+        quoteEl.textContent = "Доставка: " + formatRub(delivery) + days + " Итого: " + formatRub(totals.goodsTotal + delivery);
+      }
+    }
+
+    function ozonQuoteSignature() {
+      return JSON.stringify([promoItemsPayload(), appliedPromo?.promo.code || "", getCheckoutTotals().goodsTotal]);
+    }
+
+    function refreshOzonQuote() {
+      if (deliveryProvider === "ozon" && deliveryQuote && deliveryQuoteSignature !== ozonQuoteSignature()) {
+        chooseDeliveryPoint(deliveryQuote.point);
       }
     }
 
@@ -243,6 +256,7 @@
       promoBusy = false;
       if (promoApplyBtn) promoApplyBtn.disabled = false;
       if (clearInput && promoInput) promoInput.value = "";
+      if (!clearInput) refreshOzonQuote();
       if (promoStatus) { promoStatus.textContent = ""; promoStatus.classList.remove("is-error"); }
       refreshPromoTotals();
     }
@@ -264,6 +278,7 @@
         if (request !== promoRequest || code !== promoCodeValue() || signature !== JSON.stringify(promoItemsPayload())) return false;
         if (!response.ok || !data.success) throw new Error(data.error || "Не удалось проверить промокод.");
         appliedPromo = data;
+        refreshOzonQuote();
         if (promoInput) promoInput.value = data.promo.code;
         if (promoStatus) promoStatus.textContent = "Промокод " + data.promo.code + ": −" + data.promo.percent + "% на категорию «" + data.promo.category + "».";
         refreshPromoTotals();
@@ -271,6 +286,7 @@
       } catch (error) {
         if (request === promoRequest) {
           appliedPromo = null;
+          refreshOzonQuote();
           if (promoStatus) { promoStatus.textContent = error.message || "Не удалось проверить промокод."; promoStatus.classList.add("is-error"); }
           refreshPromoTotals();
         }
@@ -284,7 +300,7 @@
     }
 
     if (promoApplyBtn) promoApplyBtn.addEventListener("click", applyCheckoutPromo);
-    if (promoRemoveBtn) promoRemoveBtn.addEventListener("click", () => resetPromo(true));
+    if (promoRemoveBtn) promoRemoveBtn.addEventListener("click", () => { resetPromo(true); refreshOzonQuote(); });
     if (promoInput) {
       promoInput.addEventListener("input", () => resetPromo(false));
       promoInput.addEventListener("keydown", event => {
@@ -357,7 +373,32 @@
     }
 
     async function chooseDeliveryPoint(point) {
-      if (deliveryProvider !== "cdek") {
+      if (deliveryProvider === "ozon") {
+        clearDeliverySelection();
+        const request = selectionRequest;
+        const signature = ozonQuoteSignature();
+        showStatus("Рассчитываем стоимость доставки Ozon…", "info");
+        try {
+          const res = await fetch("/api/ozon-quote.php", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({point: point.id, items: promoItemsPayload(), promoCode: appliedPromo?.promo.code || ""})
+          });
+          const data = await res.json();
+          if (request !== selectionRequest || deliveryProvider !== "ozon") return;
+          if (signature !== ozonQuoteSignature()) return chooseDeliveryPoint(point);
+          if (!res.ok || !data.success || !(data.quote?.cost > 0)) throw new Error(data.error || "Не удалось рассчитать доставку Ozon.");
+          if (data.goodsTotal !== getCheckoutTotals().goodsTotal) throw new Error("Цена товаров изменилась. Обновите страницу.");
+          deliveryQuote = {...data.quote, point};
+          deliveryQuoteSignature = signature;
+          handleSelectPoint(point);
+          if (quoteEl) quoteEl.hidden = false;
+          refreshPromoTotals();
+        } catch (err) {
+          if (request === selectionRequest) showStatus(escapeHtml(err.message), "error");
+        }
+        return;
+      }
+      if (deliveryProvider === "fivepost") {
         handleSelectPoint(point);
         if (submitBtn) {
           const totals = getCheckoutTotals();
@@ -791,6 +832,7 @@
 
     if (fivepostChangeBtn) {
       fivepostChangeBtn.addEventListener("click", function () {
+        clearDeliverySelection();
         if (fivepostCard) fivepostCard.style.display = "none";
         if (fivepostMapWrapper) {
           fivepostMapWrapper.style.display = "block";
@@ -935,6 +977,7 @@
 
     function closeModal() {
       resetPaymentWidgetView();
+      if (deliveryProvider === "ozon") clearDeliverySelection();
       resetPromo(true);
       modal.classList.remove("is-open");
       modal.setAttribute("aria-hidden", "true");
@@ -1082,6 +1125,11 @@
           if (!(await applyCheckoutPromo())) return;
         }
 
+        if (deliveryProvider === "ozon" && (!deliveryQuote || deliveryQuoteSignature !== ozonQuoteSignature()
+            || String(deliveryQuote.point.id) !== pointId)) {
+          showStatus("Дождитесь расчёта Ozon и проверьте итоговую сумму.", "info");
+          return;
+        }
         const isCartOrder = checkoutMode === "cart";
         const totals = getCheckoutTotals();
         if (isCartOrder && (!cartCheckoutItems || cartCheckoutItems.length === 0)) {
