@@ -5,14 +5,14 @@ const { execFileSync } = require('node:child_process');
 
 // Uses only disposable databases inside the local Compose MariaDB service.
 const projectRoot = path.resolve(__dirname, '../../..');
-const migration = ['20261101_checkout.sql', '20261225_promo_limits.sql']
+const migration = ['20261101_checkout.sql', '20261225_promo_limits.sql', '20261229_ozon.sql']
   .map(file => fs.readFileSync(path.join(__dirname, '../migrations', file), 'utf8')).join('\n');
 const database = 'bf_checkout_test_' + process.pid + '_' + Date.now();
 const sql = input => execFileSync('docker', ['compose', 'exec', '-T', 'mariadb', 'sh', '-c',
   'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --skip-column-names'], {
   cwd: projectRoot, input, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
 });
-const fields = ['delivery_provider', 'delivery_mode', 'delivery_cost', 'cdek_uuid', 'cdek_number',
+const fields = ['ozon_key','ozon_payload','ozon_status','ozon_order_number','ozon_posting_number','delivery_provider', 'delivery_mode', 'delivery_cost', 'cdek_uuid', 'cdek_number',
   'cdek_status', 'cdek_error', 'items_json', 'mark_codes_json', 'promo_code', 'discount_amount'];
 const baseline = `CREATE TABLE orders (
   id INT PRIMARY KEY, order_id VARCHAR(64) NOT NULL UNIQUE, size VARCHAR(20),
